@@ -148,6 +148,49 @@ export function normalizeGeminiModel(id: string): string {
   return id.trim().replace(/^models\//, '').trim()
 }
 
+const GEMINI_RETRY_DELAYS_MS = [1000, 2000, 4000]
+
+function geminiStatus(error: unknown): number | undefined {
+  // GoogleGenerativeAIFetchError carries the HTTP status; read it without importing the SDK here.
+  return typeof error === 'object' && error !== null && 'status' in error && typeof error.status === 'number'
+    ? error.status
+    : undefined
+}
+
+/**
+ * Calls Gemini, retrying 503 (overloaded) and 429 (rate limited) with exponential backoff
+ * and jitter. If the model is still overloaded after the retries, makes one attempt on a
+ * fallback model, since overload is per model. Returns the model that answered.
+ */
+export async function callGeminiWithRetry<T>(
+  model: string,
+  call: (model: string) => Promise<T>,
+  sleep: (ms: number) => Promise<void> = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+): Promise<{ result: T; model: string }> {
+  let overloaded: unknown
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return { result: await call(model), model }
+    } catch (error) {
+      const status = geminiStatus(error)
+      if (status !== 503 && status !== 429) throw error
+      if (attempt === GEMINI_RETRY_DELAYS_MS.length) {
+        if (status === 429) throw error
+        overloaded = error
+        break
+      }
+      await sleep(GEMINI_RETRY_DELAYS_MS[attempt] * (0.8 + Math.random() * 0.4))
+    }
+  }
+  const fallback = model === 'gemini-3.6-flash' ? 'gemini-3.1-flash-lite' : 'gemini-3.6-flash'
+  try {
+    return { result: await call(fallback), model: fallback }
+  } catch {
+    // Best effort: report the selected model's overload, not a fallback that may be retired.
+    throw overloaded
+  }
+}
+
 export function getGeminiApiKey(): string {
   return localStorage.getItem(GEMINI_LS_KEY_API) ?? ''
 }

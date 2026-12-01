@@ -18,7 +18,12 @@ import {
   SelectTrigger,
   SelectValue,
 } from '#/components/ui/select'
-import { getGeminiApiKey, getGeminiModel, isGeminiConfigured } from '#/lib/csv-import'
+import {
+  callGeminiWithRetry,
+  getGeminiApiKey,
+  getGeminiModel,
+  isGeminiConfigured,
+} from '#/lib/csv-import'
 
 const WIZARD_STEPS: { id: Step; label: string }[] = [
   { id: 'upload', label: 'Upload' },
@@ -96,7 +101,6 @@ function UploadStep() {
     setIsProcessingPDF(true)
     try {
       const genAI = new GoogleGenerativeAI(apiKey)
-      const genModel = genAI.getGenerativeModel({ model })
 
       const bytes = await file.arrayBuffer()
       const uint8 = new Uint8Array(bytes)
@@ -140,10 +144,12 @@ Rules:
 - Use null for missing IDs.
 - Return ONLY the JSON array.`
 
-      const result = await genModel.generateContent([
-        { inlineData: { data: base64, mimeType: 'application/pdf' } },
-        prompt,
-      ])
+      const { result, model: usedModel } = await callGeminiWithRetry(model, (m) =>
+        genAI.getGenerativeModel({ model: m }).generateContent([
+          { inlineData: { data: base64, mimeType: 'application/pdf' } },
+          prompt,
+        ]),
+      )
 
       const text = result.response.text()
       const cleaned = text.replace(/```json\n?/g, '').replace(/```\n?/g, '').trim()
@@ -195,8 +201,12 @@ Rules:
         }
       })
 
+      const found = `Found ${expenses.length} transaction${expenses.length === 1 ? '' : 's'}`
       toast.success('PDF processed', {
-        description: `Found ${expenses.length} transaction${expenses.length === 1 ? '' : 's'}`,
+        description:
+          usedModel === model
+            ? found
+            : `${found} using ${usedModel}, because ${model} is overloaded right now.`,
       })
       setMappedData(expenses)
       setStep('preview')
@@ -206,6 +216,10 @@ Rules:
       if (msg.includes('429') || msg.includes('rate limit') || msg.includes('quota')) {
         toast.error('Rate limit exceeded', {
           description: 'You have hit the Gemini API rate limit. Please try again later.',
+        })
+      } else if (msg.includes('[503 ')) {
+        toast.error("Google's Gemini servers are overloaded", {
+          description: 'Retried several times and tried a fallback model. Please try again in a few minutes.',
         })
       } else if (msg.includes('[404 ')) {
         toast.error(`Gemini model "${model}" is not available`, {

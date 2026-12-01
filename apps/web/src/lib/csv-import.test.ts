@@ -17,7 +17,7 @@ describe('callGeminiWithRetry', () => {
   const noSleep = () => Promise.resolve()
   const httpError = (status: number) => Object.assign(new Error(`[${status} x]`), { status })
 
-  it('retries 503 three times, then answers from the fallback model', async () => {
+  it('tries the model 3 times on 503, then answers from the fallback model', async () => {
     const calls: string[] = []
     const out = await callGeminiWithRetry(
       'gemini-3.8-flash',
@@ -28,7 +28,7 @@ describe('callGeminiWithRetry', () => {
       noSleep,
     )
     expect(out).toEqual({ result: 'ok', model: 'gemini-3.6-flash' })
-    expect(calls).toEqual([...Array<string>(4).fill('gemini-3.8-flash'), 'gemini-3.6-flash'])
+    expect(calls).toEqual([...Array<string>(3).fill('gemini-3.8-flash'), 'gemini-3.6-flash'])
   })
 
   it("reports the selected model's 503 when the fallback fails too", async () => {
@@ -50,19 +50,25 @@ describe('callGeminiWithRetry', () => {
     expect(out).toEqual({ result: 'ok', model: 'gemini-3.6-flash' })
   })
 
-  it('throws other errors and exhausted 429s without a fallback', async () => {
-    let n = 0
-    const count = () => {
-      n++
-    }
-    await expect(
-      callGeminiWithRetry('x', () => (count(), Promise.reject(httpError(400))), noSleep),
-    ).rejects.toThrow('[400')
-    expect(n).toBe(1)
-    n = 0
-    await expect(
-      callGeminiWithRetry('x', () => (count(), Promise.reject(httpError(429))), noSleep),
-    ).rejects.toThrow('[429')
-    expect(n).toBe(4)
+  it.each([400, 401, 403, 404])('throws %i at once, with no retry or fallback', async (status) => {
+    const calls: string[] = []
+    const out = callGeminiWithRetry(
+      'gemini-3.8-flash',
+      (m) => (calls.push(m), Promise.reject(httpError(status))),
+      noSleep,
+    )
+    await expect(out).rejects.toThrow(`[${status}`)
+    expect(calls).toEqual(['gemini-3.8-flash'])
+  })
+
+  it('sends a 429 that outlasts the retries to the fallback model', async () => {
+    const calls: string[] = []
+    const out = await callGeminiWithRetry(
+      'gemini-3.8-flash',
+      (m) => (calls.push(m), m === 'gemini-3.8-flash' ? Promise.reject(httpError(429)) : Promise.resolve('ok')),
+      noSleep,
+    )
+    expect(out.model).toBe('gemini-3.6-flash')
+    expect(calls).toHaveLength(4)
   })
 })

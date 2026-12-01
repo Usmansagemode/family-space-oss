@@ -148,7 +148,8 @@ export function normalizeGeminiModel(id: string): string {
   return id.trim().replace(/^models\//, '').trim()
 }
 
-const GEMINI_RETRY_DELAYS_MS = [1000, 2000, 4000]
+// At most 3 attempts per model: the first call plus one retry after each delay.
+const GEMINI_RETRY_DELAYS_MS = [500, 1000]
 
 function geminiStatus(error: unknown): number | undefined {
   // GoogleGenerativeAIFetchError carries the HTTP status; read it without importing the SDK here.
@@ -159,8 +160,9 @@ function geminiStatus(error: unknown): number | undefined {
 
 /**
  * Calls Gemini, retrying 503 (overloaded) and 429 (rate limited) with exponential backoff
- * and jitter. If the model is still overloaded after the retries, makes one attempt on a
- * fallback model, since overload is per model. Returns the model that answered.
+ * and jitter. Any other error (400, 401, 403, 404, …) is thrown at once. If the model is
+ * still failing after the retries, makes one attempt on a fallback model, since overload
+ * and rate limits are per model. Returns the model that answered; saves nothing.
  */
 export async function callGeminiWithRetry<T>(
   model: string,
@@ -175,7 +177,6 @@ export async function callGeminiWithRetry<T>(
       const status = geminiStatus(error)
       if (status !== 503 && status !== 429) throw error
       if (attempt === GEMINI_RETRY_DELAYS_MS.length) {
-        if (status === 429) throw error
         overloaded = error
         break
       }

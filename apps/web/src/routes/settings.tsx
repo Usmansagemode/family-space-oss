@@ -31,6 +31,7 @@ import {
   GEMINI_LS_KEY_MODEL,
   getGeminiApiKey,
   getGeminiModel,
+  normalizeGeminiModel,
 } from '#/lib/csv-import'
 import { CATEGORY_ICONS, getCategoryIcon } from '#/lib/categoryIcons'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
@@ -1396,15 +1397,33 @@ function CategoriesTab({ familyId }: { familyId: string }) {
 
 // ─── Integrations Tab ─────────────────────────────────────────────────────────
 
+const CUSTOM_MODEL = '__custom__'
+
 function IntegrationsTab() {
   const [apiKey, setApiKey] = useState(() => getGeminiApiKey())
-  const [model, setModel] = useState(() => getGeminiModel())
+  const [savedModel, setSavedModel] = useState(() => getGeminiModel())
+  const [model, setModel] = useState(savedModel)
+  const [customOpen, setCustomOpen] = useState(false)
   const [showKey, setShowKey] = useState(false)
   const [saved, setSaved] = useState(false)
+  const savedCustom = GEMINI_MODELS.some((m) => m.value === savedModel) ? null : savedModel
+
+  function handleModelSelect(value: string) {
+    setCustomOpen(value === CUSTOM_MODEL)
+    setModel(value === CUSTOM_MODEL ? (savedCustom ?? '') : value)
+  }
 
   function handleSave() {
+    const id = normalizeGeminiModel(model)
+    if (!id) {
+      toast.error('Enter a model ID')
+      return
+    }
     localStorage.setItem(GEMINI_LS_KEY_API, apiKey.trim())
-    localStorage.setItem(GEMINI_LS_KEY_MODEL, model)
+    localStorage.setItem(GEMINI_LS_KEY_MODEL, id)
+    setModel(id)
+    setSavedModel(id)
+    setCustomOpen(false)
     setSaved(true)
     toast.success('Integrations settings saved')
     setTimeout(() => setSaved(false), 2000)
@@ -1459,17 +1478,44 @@ function IntegrationsTab() {
             </div>
 
             <div className="flex flex-col gap-1.5">
-              <Label>Model</Label>
-              <Select value={model} onValueChange={setModel}>
-                <SelectTrigger>
+              <Label htmlFor="gemini-model">Model</Label>
+              <Select value={customOpen ? CUSTOM_MODEL : model} onValueChange={handleModelSelect}>
+                <SelectTrigger id="gemini-model">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
                   {GEMINI_MODELS.map((m) => (
                     <SelectItem key={m.value} value={m.value}>{m.label}</SelectItem>
                   ))}
+                  {savedCustom && (
+                    <SelectItem value={savedCustom}>{savedCustom} (custom)</SelectItem>
+                  )}
+                  <SelectItem value={CUSTOM_MODEL}>Custom model ID…</SelectItem>
                 </SelectContent>
               </Select>
+              {customOpen && (
+                <>
+                  <Input
+                    aria-label="Custom model ID"
+                    value={model}
+                    onChange={(e) => setModel(e.target.value)}
+                    placeholder="e.g., gemini-3.8-flash"
+                    className="font-mono text-sm"
+                    autoFocus
+                  />
+                  <p className="text-xs text-muted-foreground">
+                    Copy an active model ID from{' '}
+                    <a
+                      href="https://aistudio.google.com/docs/models"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="underline"
+                    >
+                      the Gemini model list
+                    </a>
+                  </p>
+                </>
+              )}
             </div>
           </div>
 

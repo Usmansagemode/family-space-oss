@@ -207,6 +207,10 @@ Rules:
         toast.error('Rate limit exceeded', {
           description: 'You have hit the Gemini API rate limit. Please try again later.',
         })
+      } else if (msg.includes('[404 ')) {
+        toast.error(`Gemini model "${model}" is not available`, {
+          description: 'Pick another model in Settings → Integrations.',
+        })
       } else {
         toast.error('Failed to process PDF', { description: msg })
       }

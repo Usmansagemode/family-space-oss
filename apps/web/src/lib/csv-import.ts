@@ -133,20 +133,27 @@ export function autoMapWideFormat(csvHeaders: string[]): WideFormatMapping {
 // Gemini config from localStorage
 export const GEMINI_LS_KEY_API = 'family_gemini_api_key'
 export const GEMINI_LS_KEY_MODEL = 'family_gemini_model'
-export const GEMINI_DEFAULT_MODEL = 'gemini-2.5-flash'
+export const GEMINI_DEFAULT_MODEL = 'gemini-3.8-flash'
+// Presets only; any other model ID can be entered in Settings → Integrations,
+// so a new or retired Google model never needs a redeploy.
 export const GEMINI_MODELS = [
-  { value: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash (recommended)' },
-  { value: 'gemini-2.0-flash', label: 'Gemini 2.0 Flash' },
-  { value: 'gemini-1.5-flash', label: 'Gemini 1.5 Flash' },
-  { value: 'gemini-1.5-pro', label: 'Gemini 1.5 Pro' },
+  { value: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash (recommended)' },
+  { value: 'gemini-3.6-flash', label: 'Gemini 3.6 Flash' },
+  { value: 'gemini-3.1-flash-lite', label: 'Gemini 3.1 Flash-Lite' },
+  { value: 'gemini-3.1-pro-preview', label: 'Gemini 3.1 Pro (Preview)' },
 ]
+
+/** Trims and drops a `models/` prefix pasted from the API docs, so the saved ID matches the presets. */
+export function normalizeGeminiModel(id: string): string {
+  return id.trim().replace(/^models\//, '').trim()
+}
 
 export function getGeminiApiKey(): string {
   return localStorage.getItem(GEMINI_LS_KEY_API) ?? ''
 }
 
 export function getGeminiModel(): string {
-  return localStorage.getItem(GEMINI_LS_KEY_MODEL) ?? GEMINI_DEFAULT_MODEL
+  return normalizeGeminiModel(localStorage.getItem(GEMINI_LS_KEY_MODEL) ?? '') || GEMINI_DEFAULT_MODEL
 }
 
 export function isGeminiConfigured(): boolean {

@@ -6,8 +6,9 @@ Self-hosted app for one family: grocery lists, chores, a family calendar, and ho
 
 1. **Read the GitHub issue** — the full body, not just the title. Confirm files and acceptance criteria before writing code.
 2. **Plan** — state the change in one short paragraph before writing files.
-3. **Review** — get the change reviewed before committing, and fix every critical finding.
-4. **Commit** — stage only the files for the task; reference the issue (`closes #N` or `refs #N`).
+3. **Verify** — `npm run check`, `npm run lint` and `npm test` (turbo, all workspaces) pass before review.
+4. **Review** — get the change reviewed before committing, and fix every critical finding.
+5. **Commit** — stage only the files for the task; reference the issue (`closes #N` or `refs #N`).
 
 ## Single-Family Model
 
